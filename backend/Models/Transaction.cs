@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using System.Text.Json.Serialization;
+using Microsoft.EntityFrameworkCore;
 
 namespace backend.Models;
 
@@ -13,5 +14,6 @@ public class Transaction
     public decimal Fee { get; set; }
     public string Notes { get; set; }
     
+    [JsonIgnore]
     public Investment Investment { get; set; }
 }

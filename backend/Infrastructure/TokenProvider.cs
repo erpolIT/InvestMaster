@@ -1,6 +1,8 @@
 ﻿using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text;
 using backend.Database;
+using backend.Models;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using JwtRegisteredClaimNames = System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames;
@@ -30,5 +32,18 @@ public sealed class TokenProvider(IConfiguration configuration)
         var tokenHandler = new JsonWebTokenHandler();
         var token = tokenHandler.CreateToken(tokerDescriptor);
         return token;
+    }
+    
+    public RefreshToken GenerateRefreshToken(string ipAddress)
+    {
+        var refreshToken = new RefreshToken
+        {
+            Token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(64)),
+            Expires = DateTime.UtcNow.AddDays(configuration.GetValue<int>("Jwt:RefreshTokenTTLInDays")),
+            Created = DateTime.UtcNow,
+            CreatedByIp = ipAddress
+        };
+
+        return refreshToken;
     }
 }

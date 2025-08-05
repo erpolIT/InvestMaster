@@ -1,4 +1,6 @@
-﻿namespace backend.Models;
+﻿using System.Text.Json.Serialization;
+
+namespace backend.Models;
 
 public class AccountBalance
 {
@@ -6,5 +8,6 @@ public class AccountBalance
     public int PortfolioId { get; set; }
     public decimal Balance { get; set; } 
 
+    [JsonIgnore]
     public Portfolio Portfolio { get; set; }
 }

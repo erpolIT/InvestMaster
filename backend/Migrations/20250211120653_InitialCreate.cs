@@ -323,12 +323,6 @@ namespace backend.Migrations
                         principalTable: "AspNetUsers",
                         principalColumn: "Id");
                     table.ForeignKey(
-                        name: "FK_Transactions_Assets_AssetId",
-                        column: x => x.AssetId,
-                        principalSchema: "identity",
-                        principalTable: "Assets",
-                        principalColumn: "Id");
-                    table.ForeignKey(
                         name: "FK_Transactions_Investments_InvestmentId",
                         column: x => x.InvestmentId,
                         principalSchema: "identity",

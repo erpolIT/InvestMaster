@@ -1,56 +1,60 @@
 ﻿// LoginPage.jsx
 import React, {useContext, useState} from 'react';
 import useAuth from '../../hooks/useAuth';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import './LoginPage.css';
-
+import apiClient from '../../api/axios'; 
 import loginImage from '../../assets/img/pexels-photo-7947629.jpeg';
-import {Link} from "react-router";  // Import obrazka
+import {Link} from "react-router"; 
 
 const LoginPage = () => {
-    const { auth, setAuth } = useAuth();
+    const { setAuth } = useAuth();
     const navigate = useNavigate();
+    const location = useLocation();
+    const from = location.state?.from?.pathname || "/dashboard";
+
     const [formData, setFormData] = useState({
         email: '',
         password: '',
-        rememberMe: false
     });
     const [error, setError] = useState('');
+    const [isLoading, setIsLoading] = useState(false);
 
     const handleChange = (e) => {
-        const { name, value, type, checked } = e.target;
+        const { name, value } = e.target;
         setFormData(prev => ({
             ...prev,
-            [name]: type === 'checkbox' ? checked : value
+            [name]: value
         }));
     };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        try {
-            const response = await fetch('http://localhost:5000/api/auth/login', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify(formData)
-            });
+        setError('');
+        setIsLoading(true);
 
-            if (response.ok) {
-                const data = await response.json();
-                //console.log('Token-data:', token);
-                setAuth({ token: data.token });
-                navigate('/dashboard', { replace: true });
-            } else {
-                setError('Nieprawidłowe dane logowania');
-            }
+        try {
+            const response = await apiClient.post('/auth/login', formData);
+
+            const accessToken = response.data.token;
+            const user = response.data.user;
+
+            setAuth({ accessToken, user });
+
+            setFormData({ email: '', password: '' });
+
+            navigate(from, { replace: true });
+
         } catch (err) {
-            setError('Wystąpił błąd podczas logowania');
-            if(!err?.response) {
-                console.log('Błąd po stronie klienta:', err.message);
-            }else if(err.response?.status === 400){
-                console.log('Missing user')
+            if (!err?.response) {
+                setError('Brak odpowiedzi od serwera. Sprawdź połączenie.');
+            } else if (err.response?.status === 401) {
+                setError('Nieprawidłowy email lub hasło.');
+            } else {
+                setError('Logowanie nie powiodło się. Spróbuj ponownie.');
             }
+        } finally {
+            setIsLoading(false);
         }
     };
     

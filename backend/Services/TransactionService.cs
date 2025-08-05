@@ -2,6 +2,7 @@
 using backend.Dto;
 using backend.Models;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace backend.Services;
 
@@ -16,35 +17,88 @@ public class TransactionService
         _accountBalanceService = accountBalanceService;
     }
 
-    public async Task<bool> CreateTransaction(TransactionDto transactionDto)
+    public async Task<Transaction?> GetTransactionAsync(int transactionId, string userId)
     {
-        decimal transactionCost = transactionDto.Quantity * transactionDto.Price + transactionDto.Fee;
-        
-        Console.WriteLine(transactionDto.Type);
+        var transaction = await _context.Transactions
+            .Include(t => t.Investment)
+            .ThenInclude(i => i.Portfolio)
+            .FirstOrDefaultAsync(t => t.Id == transactionId);
 
-        if (transactionDto.Type == "BUY")
+        if (transaction == null || transaction.Investment.Portfolio.UserId != userId)
         {
-            bool hasFunds = await _accountBalanceService.DeductBalance(transactionDto.PortfolioId, transactionCost);
-            if (!hasFunds)
-                throw new InvalidOperationException("Insufficient funds for this transaction.");
+            return null;
         }
-        else if (transactionDto.Type == "SELL")
-        {
-            await _accountBalanceService.AddBalance(transactionDto.PortfolioId, transactionCost);
-        }
+
+        return transaction;
+    }
+
+     public async Task<Transaction> CreateTransactionAsync(TransactionDto dto, string userId)
+    {
+        var portfolio = await _context.Portfolios
+            .FirstOrDefaultAsync(p => p.Id == dto.PortfolioId && p.UserId == userId);
         
+        if (portfolio == null)
+        {
+            throw new UnauthorizedAccessException("Użytkownik nie ma uprawnień do tego portfolio.");
+        }
+
+        decimal transactionCost = dto.Quantity * dto.Price + dto.Fee;
+
+        if (dto.Type.ToUpper() == "BUY")
+        {
+            bool hasFunds = await _accountBalanceService.DeductBalance(dto.PortfolioId, transactionCost);
+            if (!hasFunds)
+            {
+                throw new InvalidOperationException("Niewystarczające środki na przeprowadzenie transakcji.");
+            }
+        }
+        else if (dto.Type.ToUpper() == "SELL")
+        {
+            await _accountBalanceService.AddBalance(dto.PortfolioId, transactionCost);
+        }
+        else
+        {
+            throw new ArgumentException("Nieprawidłowy typ transakcji. Oczekiwano 'BUY' lub 'SELL'.");
+        }
+
+        var investment = await GetOrCreateInvestmentAsync(dto.PortfolioId, dto.AssetId);
+
         var transaction = new Transaction
         {
-            InvestmentId = transactionDto.InvestmentId,
-            Type = transactionDto.Type,
-            Quantity = transactionDto.Quantity,
-            Price = transactionDto.Price,
-            Fee = transactionDto.Fee,
-            Notes = transactionDto.Notes
+            InvestmentId = investment.Id, 
+            Type = dto.Type.ToUpper(),
+            Quantity = dto.Quantity,
+            Price = dto.Price,
+            TransactionDate = DateTime.UtcNow,
+            Fee = dto.Fee,
+            Notes = dto.Notes ?? String.Empty
         };
-        
+
         _context.Transactions.Add(transaction);
         await _context.SaveChangesAsync();
-        return true;
+
+        return transaction; 
+    }
+
+    
+    private async Task<Investment> GetOrCreateInvestmentAsync(int portfolioId, int assetId)
+    {
+        var existingInvestment = await _context.Investments
+            .FirstOrDefaultAsync(i => i.PortfolioId == portfolioId && i.AssetId == assetId);
+
+        if (existingInvestment != null)
+        {
+            return existingInvestment;
+        }
+        
+        var newInvestment = new Investment
+        {
+            PortfolioId = portfolioId,
+            AssetId = assetId,
+        };
+
+        _context.Investments.Add(newInvestment);
+        
+        return newInvestment;
     }
 }

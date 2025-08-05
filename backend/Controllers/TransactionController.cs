@@ -1,5 +1,6 @@
 ﻿using backend.Database;
 using backend.Dto;
+using backend.Extensions;
 using backend.Models;
 using backend.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -19,14 +20,33 @@ public class TransactionController : ControllerBase
     {
         _transactionService = transactionService;
     }
+    
+    [HttpGet("{id:int}", Name = "GetTransaction")]
+    public async Task<IActionResult> GetTransaction(int id)
+    {
+        var userId = User.GetUserId();
+        if (userId == String.Empty)
+            return Unauthorized();
+        
+        var transaction = await _transactionService.GetTransactionAsync(id, userId);
+        if (transaction == null) 
+        {
+            return NotFound();
+        }
+    
+        return Ok(transaction);
+    }
 
     [HttpPost("create")]
-    public async Task<IActionResult> CreateTransaction([FromBody] TransactionDto transaction)
+    public async Task<IActionResult> CreateTransaction([FromBody] TransactionDto transactionDto)
     {
+        var userId = User.GetUserId();
+        if (userId == null) return Unauthorized();
         try
         {
-            await _transactionService.CreateTransaction(transaction);
-            return Ok(new { message = "Transaction successful" });
+            var transaction = await _transactionService.CreateTransactionAsync(transactionDto, userId!);
+            return CreatedAtAction(nameof(GetTransaction), new { id = transaction.Id }, transaction);
+
         }
         catch (InvalidOperationException ex)
         {

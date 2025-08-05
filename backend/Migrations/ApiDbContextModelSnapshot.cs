@@ -291,7 +291,7 @@ namespace backend.Migrations
                             Currency = "USD",
                             CurrentPriceClose = 0m,
                             CurrentPriceOpen = 0m,
-                            LastUpdated = new DateTime(2025, 2, 12, 14, 35, 19, 608, DateTimeKind.Utc).AddTicks(1935),
+                            LastUpdated = new DateTime(2025, 7, 15, 17, 59, 6, 874, DateTimeKind.Utc).AddTicks(6861),
                             Name = "Bitcoin",
                             Symbol = "BTC"
                         },
@@ -302,7 +302,7 @@ namespace backend.Migrations
                             Currency = "USD",
                             CurrentPriceClose = 0m,
                             CurrentPriceOpen = 0m,
-                            LastUpdated = new DateTime(2025, 2, 12, 14, 35, 19, 608, DateTimeKind.Utc).AddTicks(1940),
+                            LastUpdated = new DateTime(2025, 7, 15, 17, 59, 6, 874, DateTimeKind.Utc).AddTicks(6866),
                             Name = "Ethereum",
                             Symbol = "ETH"
                         },
@@ -313,7 +313,7 @@ namespace backend.Migrations
                             Currency = "USD",
                             CurrentPriceClose = 0m,
                             CurrentPriceOpen = 0m,
-                            LastUpdated = new DateTime(2025, 2, 12, 14, 35, 19, 608, DateTimeKind.Utc).AddTicks(1941),
+                            LastUpdated = new DateTime(2025, 7, 15, 17, 59, 6, 874, DateTimeKind.Utc).AddTicks(6867),
                             Name = "Apple Inc.",
                             Symbol = "AAPL"
                         },
@@ -324,7 +324,7 @@ namespace backend.Migrations
                             Currency = "USD",
                             CurrentPriceClose = 0m,
                             CurrentPriceOpen = 0m,
-                            LastUpdated = new DateTime(2025, 2, 12, 14, 35, 19, 608, DateTimeKind.Utc).AddTicks(1943),
+                            LastUpdated = new DateTime(2025, 7, 15, 17, 59, 6, 874, DateTimeKind.Utc).AddTicks(6869),
                             Name = "Microsoft Corporation",
                             Symbol = "MSFT"
                         },
@@ -335,7 +335,7 @@ namespace backend.Migrations
                             Currency = "USD",
                             CurrentPriceClose = 0m,
                             CurrentPriceOpen = 0m,
-                            LastUpdated = new DateTime(2025, 2, 12, 14, 35, 19, 608, DateTimeKind.Utc).AddTicks(1944),
+                            LastUpdated = new DateTime(2025, 7, 15, 17, 59, 6, 874, DateTimeKind.Utc).AddTicks(6870),
                             Name = "SPDR S&P 500 ETF Trust",
                             Symbol = "SPY"
                         },
@@ -346,7 +346,7 @@ namespace backend.Migrations
                             Currency = "USD",
                             CurrentPriceClose = 0m,
                             CurrentPriceOpen = 0m,
-                            LastUpdated = new DateTime(2025, 2, 12, 14, 35, 19, 608, DateTimeKind.Utc).AddTicks(1945),
+                            LastUpdated = new DateTime(2025, 7, 15, 17, 59, 6, 874, DateTimeKind.Utc).AddTicks(6871),
                             Name = "Invesco QQQ Trust",
                             Symbol = "QQQ"
                         });
@@ -473,7 +473,7 @@ namespace backend.Migrations
                     b.ToTable("PortfolioValues", "identity");
                 });
 
-            modelBuilder.Entity("backend.Models.Transaction", b =>
+            modelBuilder.Entity("backend.Models.RefreshToken", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -481,8 +481,50 @@ namespace backend.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
-                    b.Property<int?>("AssetId")
+                    b.Property<DateTime>("Created")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByIp")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("Expires")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ReplacedByToken")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("Revoked")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RevokedByIp")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Token")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Token")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("RefreshTokens", "identity");
+                });
+
+            modelBuilder.Entity("backend.Models.Transaction", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
                     b.Property<decimal>("Fee")
                         .HasColumnType("numeric");
@@ -508,8 +550,6 @@ namespace backend.Migrations
                         .HasColumnType("text");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("AssetId");
 
                     b.HasIndex("InvestmentId");
 
@@ -630,12 +670,19 @@ namespace backend.Migrations
                     b.Navigation("Portfolio");
                 });
 
+            modelBuilder.Entity("backend.Models.RefreshToken", b =>
+                {
+                    b.HasOne("backend.Database.User", "User")
+                        .WithMany("RefreshTokens")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("backend.Models.Transaction", b =>
                 {
-                    b.HasOne("backend.Models.Asset", null)
-                        .WithMany("Transactions")
-                        .HasForeignKey("AssetId");
-
                     b.HasOne("backend.Models.Investment", "Investment")
                         .WithMany("Transactions")
                         .HasForeignKey("InvestmentId")
@@ -648,13 +695,13 @@ namespace backend.Migrations
             modelBuilder.Entity("backend.Database.User", b =>
                 {
                     b.Navigation("Portfolios");
+
+                    b.Navigation("RefreshTokens");
                 });
 
             modelBuilder.Entity("backend.Models.Asset", b =>
                 {
                     b.Navigation("Investments");
-
-                    b.Navigation("Transactions");
                 });
 
             modelBuilder.Entity("backend.Models.AssetType", b =>

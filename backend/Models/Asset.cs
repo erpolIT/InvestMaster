@@ -13,5 +13,4 @@ public class Asset
 
     public AssetType AssetType { get; set; }
     public ICollection<Investment> Investments { get; set; }
-    public ICollection<Transaction> Transactions { get; set; }
 }

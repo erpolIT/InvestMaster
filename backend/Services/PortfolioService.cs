@@ -18,6 +18,7 @@ public class PortfolioService
     {
         return await _context.Portfolios.FirstOrDefaultAsync(p => p.UserId == userId);
     }
+    
 
     public async Task<Portfolio> CreatePortfolioAsync(CreatePortfolioDto dto)
     {
@@ -40,38 +41,18 @@ public class PortfolioService
 
     public async Task<PortfolioValue?> UpdatePortfolioValueAsync(int portfolioId)
     {
-        var investments = await _context.Investments
+
+        var totalValue = await _context.Investments
             .Where(i => i.PortfolioId == portfolioId)
-            .ToListAsync();
-
-        if (!investments.Any()) return null;
-
-        decimal totalValue = 0;
-
-        foreach (var investment in investments)
-        {
-            var transactions = await _context.Transactions
-                .Where(t => t.InvestmentId == investment.Id)
-                .ToListAsync();
-
-            decimal quantity = transactions
-                                   .Where(t => t.Type == "BUY")
-                                   .Sum(t => t.Quantity) 
-                               - transactions
-                                   .Where(t => t.Type == "SELL")
-                                   .Sum(t => t.Quantity);
-
-            if (quantity > 0)
+            .Select(i => new 
             {
-                decimal lastPrice = await _context.Assets
-                    .Where(a => a.Id == investment.AssetId)
-                    .Select(a => a.CurrentPriceClose)
-                    .FirstOrDefaultAsync();
-
-                totalValue += quantity * lastPrice;
-            }
-        }
-
+                Quantity = i.Transactions.Where(t => t.Type == "BUY").Sum(t => t.Quantity) -
+                           i.Transactions.Where(t => t.Type == "SELL").Sum(t => t.Quantity),
+                Price = i.Asset.CurrentPriceClose 
+            })
+            .Where(x => x.Quantity > 0) 
+            .SumAsync(x => x.Quantity * x.Price);
+        
         var lastValue = await _context.PortfolioValues
             .Where(pv => pv.PortfolioId == portfolioId)
             .OrderByDescending(pv => pv.Date)
@@ -121,25 +102,36 @@ public class PortfolioService
     
     public async Task<Dictionary<string, decimal>> GetPortfolioComposition(int portfolioId)
     {
-        var investments = await _context.Investments
+        var investmentTypes = await _context.Investments
             .Where(i => i.PortfolioId == portfolioId)
-            .Include(i => i.Asset).ThenInclude(asset => asset.AssetType)
-            .Include(i => i.Transactions)
+            .Select(i => new 
+            {
+                InvestmentId = i.Id,
+                AssetTypeName = i.Asset.AssetType.Name
+            })
             .ToListAsync();
 
-        var groupedInvestments = investments
-            .Select(i => new
+        var transactions = await _context.Transactions
+            .Where(t => t.Investment.PortfolioId == portfolioId)
+            .Select(t => new
             {
-                AssetType = i.Asset.AssetType,
-                TotalValue = i.Transactions.Sum(t =>
-                    (t.Type == "BUY" ? 1 : -1) * t.Quantity * t.Price)
+                InvestmentId = t.InvestmentId,
+                Value = (t.Type == "BUY" ? 1 : -1) * t.Quantity * t.Price
             })
-            .Where(i => i.TotalValue > 0) 
-            .GroupBy(i => i.AssetType.Name)
+            .ToListAsync();
+
+        var groupedInvestments = investmentTypes
+            .Join(transactions,
+                inv => inv.InvestmentId,
+                trans => trans.InvestmentId,
+                (inv, trans) => new { inv.AssetTypeName, trans.Value })
+            .GroupBy(x => x.AssetTypeName)
             .ToDictionary(
                 g => g.Key,
-                g => g.Sum(i => i.TotalValue)
-            );
+                g => g.Sum(x => x.Value)
+            )
+            .Where(kvp => kvp.Value > 0)
+            .ToDictionary(kvp => kvp.Key, kvp => kvp.Value);
 
         var totalPortfolioValue = groupedInvestments.Values.Sum();
 

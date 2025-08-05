@@ -1,148 +1,82 @@
 ﻿import React, { useEffect, useRef, useState } from 'react';
 import Chart from 'chart.js/auto'
 import useAuth  from '../../hooks/useAuth';
+import useAxiosPrivate from '../../hooks/useAxiosPrivate'; // KROK 1: Używamy naszego hooka
+
+
+
+
 
 const Dashboard = () => {
     const earningsChartRef = useRef(null);
     const assetsChartRef = useRef(null);
     const earningsChartInstance = useRef(null);
     const assetsChartInstance = useRef(null);
+
+    
     const [portfolio, setPortfolio] = useState(null);
-    const [user, setUser] = useState(null);
-    const { auth } = useAuth();
     const [portfolioValues, setPortfolioValues] = useState([]);
     const [portfolioComponents, setPortfolioComponents] = useState([]);
     const [accountBalance, setAccountBalance] = useState(null);
+    const [isLoading, setIsLoading] = useState(true); 
+    const [error, setError] = useState('');
 
-    useEffect(() => {
-            const fetchAccountBalance = async () => {
-                try {
-                    const response = await fetch(`http://localhost:5000/api/AccountBalance/${portfolio.id}`, {
-                        headers: {
-                            "Authorization": `Bearer ${auth.token}`,
-                            "Content-Type": "application/json"
-                        }
-                    });
-                    if (!response.ok) throw new Error("Error fetching account balance");
-                    const balance = await response.json();
-                    setAccountBalance(balance);
-                } catch (error) {
-                    console.error("Error fetching account balance", error);
-                }
-            };
+    const axiosPrivate = useAxiosPrivate(); 
+    const { auth } = useAuth();
 
-            fetchAccountBalance();
-        }, [portfolio]
-    )
-
-    useEffect(() => {
-        const fetchPortfolioComponents = async () => {
-            try {
-                const response = await fetch(`http://localhost:5000/api/Portfolio/portfolio-components/${portfolio.id}`,
-                    {
-                        headers: {
-                            "Authorization": `Bearer ${auth.token}`,
-                            "Content-Type": "application/json"
-                        }
-                    }
-                );
-                if (!response.ok) throw new Error("Błąd pobierania danych");
-                const data = await response.json();
-                setPortfolioComponents(data);
-            } catch (error) {
-                console.error("Błąd:", error);
-            }
-        };
-
-        fetchPortfolioComponents();
-    }, [portfolio]);
-
-    useEffect(() => {
-        const fetchPortfolioValues = async () => {
-            try {
-                console.log(portfolio);
-                const response = await fetch(`http://localhost:5000/api/Portfolio/portfolio-value/${portfolio.id}`,
-                    {
-                        headers: {
-                            "Authorization": `Bearer ${auth.token}`,
-                            "Content-Type": "application/json"
-                        }
-                    }
-                );
-                if (!response.ok) throw new Error("Błąd pobierania danych");
-                const data = await response.json();
-                setPortfolioValues(data);
-            } catch (error) {
-                console.error("Błąd:", error);
-            }
-        };
-
-        fetchPortfolioValues();
-    }, [portfolio]);
-    
     
     useEffect(() => {
-        const fetchUser = async () => {
+        const controller = new AbortController(); 
+
+        const fetchDashboardData = async () => {
+            setIsLoading(true);
+            setError('');
             try {
-                const response = await fetch("http://localhost:5000/User/me", {
-                    headers: { 
-                        "Authorization": `Bearer ${auth.token}`, 
-                        "Content-Type": "application/json"
-                    }
+                const portfolioResponse = await axiosPrivate.get('/Portfolio/my-portfolio', {
+                    signal: controller.signal
                 });
-                if (!response.ok) throw new Error("User not found");
-                const userId = await response.text();
-                setUser({id : userId});
-            } catch (error) {
-                setUser(null);
+                const userPortfolio = portfolioResponse.data;
+                setPortfolio(userPortfolio);
+
+                if (userPortfolio) {
+                    const [balanceRes, componentsRes, valuesRes] = await Promise.all([
+                        axiosPrivate.get(`/AccountBalance/${userPortfolio.id}`, { signal: controller.signal }),
+                        axiosPrivate.get(`/Portfolio/portfolio-components/${userPortfolio.id}`, { signal: controller.signal }),
+                        axiosPrivate.get(`/Portfolio/portfolio-value/${userPortfolio.id}`, { signal: controller.signal })
+                    ]);
+
+                    setAccountBalance(balanceRes.data);
+                    setPortfolioComponents(componentsRes.data);
+                    setPortfolioValues(valuesRes.data);
+                }
+            } catch (err) {
+                if (err.name !== 'CanceledError') {
+                    console.error(err);
+                    setError('Try to refresh page.');
+                }
+            } finally {
+                setIsLoading(false);
             }
         };
-        fetchUser();
-    }, []);
 
-    useEffect(() => {
-        if (user) {
-            const fetchPortfolio = async () => {
-                try {
-                    const response = await fetch(`http://localhost:5000/api/Portfolio/${user.id}`,{
-                        headers: {
-                            "Authorization": `Bearer ${auth.token}`,
-                                "Content-Type": "application/json"
-                        }
-                    });
-                    if (!response.ok) throw new Error("Portfolio not found");
-                    const data = await response.json();
-                    setPortfolio(data);
-                } catch (error) {
-                    setPortfolio(null);
-                }
-            };
+        fetchDashboardData();
 
-            fetchPortfolio();
-        }else{
-            console.log('User not found');
-        }
-    }, [user]);
+        return () => {
+            controller.abort();
+        };
+    }, [axiosPrivate]);
 
+   
     const createPortfolio = async () => {
         try {
-            console.log(user);
-            const response = await fetch("http://localhost:5000/api/Portfolio", {
-                method: "POST",
-                headers: {
-                    "Authorization": `Bearer ${auth.token}`,
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify({ userId: user.id, name: "My Portfolio" })
-            });
-            if (!response.ok) throw new Error("Failed to create portfolio");
-            const data = await response.json();
-            setPortfolio(data);
+            const response = await axiosPrivate.post("/Portfolio", { name: "My Portfolio" });
+            setPortfolio(response.data);
         } catch (error) {
             console.error("Error creating portfolio:", error);
+            setError("Nie udało się utworzyć portfolio.");
         }
     };
-
+    
     useEffect(() => {
         if (portfolio) {
             if (earningsChartRef.current) {
@@ -167,8 +101,8 @@ const Dashboard = () => {
 
             if (assetsChartRef.current) {
                 if (assetsChartInstance.current) assetsChartInstance.current.destroy();
-                const labels = Object.keys(portfolioComponents); 
-                const data = Object.values(portfolioComponents); 
+                const labels = Object.keys(portfolioComponents);
+                const data = Object.values(portfolioComponents);
                 assetsChartInstance.current = new Chart(assetsChartRef.current, {
                     type: 'doughnut',
                     data: {
@@ -185,25 +119,34 @@ const Dashboard = () => {
         }
     }, [portfolio, portfolioComponents, portfolioValues]);
 
+    if (isLoading) {
+        return <p>Ładowanie dashboardu...</p>;
+    }
+
+    if (error) {
+        return <div className="alert alert-danger">{error}</div>;
+    }
+
     return (
         <>
             <DashboardHeader />
             {!portfolio ? (
                 <div className="text-center p-4">
-                    <p>No portfolio found. Please create one.</p>
-                    <button className="btn btn-primary" onClick={createPortfolio}>Create Portfolio</button>
+                    <p>Nie znaleziono portfolio. Czy chcesz je utworzyć?</p>
+                    <button className="btn btn-primary" onClick={createPortfolio}>Utwórz Portfolio</button>
                 </div>
             ) : (
                 <>
-                    <EarningsCards accountBalance={accountBalance}/>
-                        <EarningsOverview chartRef={earningsChartRef} />
-                        <AssetsOverview chartRef={assetsChartRef} />
+                    <EarningsCards accountBalance={accountBalance} />
+                    <EarningsOverview chartRef={earningsChartRef} />
+                    <AssetsOverview chartRef={assetsChartRef} />
                     <ProfitSection />
                 </>
             )}
         </>
     );
 };
+
 
 const DashboardHeader = () => (
     <div className="d-sm-flex justify-content-between align-items-center mb-4">

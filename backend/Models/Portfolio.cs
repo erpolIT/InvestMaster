@@ -1,4 +1,5 @@
-﻿using backend.Database;
+﻿using System.Text.Json.Serialization;
+using backend.Database;
 
 namespace backend.Models;
 
@@ -11,7 +12,9 @@ public class Portfolio
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
+    
     public AccountBalance AccountBalance { get; set; }
+    [JsonIgnore]
     public User User { get; set; }
     public ICollection<Investment> Investments { get; set; }
     public ICollection<PortfolioValue> PortfolioValues { get; set; }

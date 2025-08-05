@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json.Serialization;
 using backend.Database;
 using backend.Infrastructure;
+using backend.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.IdentityModel.Tokens;
@@ -15,51 +16,76 @@ namespace backend.Controllers;
 [Route("api/auth")]
 public class AuthController : ControllerBase
 {
-    private readonly UserManager<User> _userManager;
-    private readonly IConfiguration _configuration;
-    private readonly TokenProvider _tokenProvider;
+    private readonly IAuthService _authService;
 
-    public AuthController(UserManager<User> userManager, TokenProvider tokenProvider, IConfiguration configuration)
+    public AuthController(IAuthService authService)
     {
-        _userManager = userManager;
-        _configuration = configuration;
-        _tokenProvider = tokenProvider;
+        _authService = authService;
     }
 
-    [HttpPost("login")]
-    public async Task<IActionResult> Login([FromBody] LoginDto loginDto)
-    {
-        var user = await _userManager.FindByEmailAsync(loginDto.Email);
 
-        if (user == null || !await _userManager.CheckPasswordAsync(user, loginDto.Password))
-        {
-            return Unauthorized();
-        }
-
-        var token = _tokenProvider.Create(user);
-        
-        return Ok(new { Token = token, Message = "Data received successfully" });
-    }
-    
-    
     [HttpPost("register")]
     public async Task<IActionResult> Register([FromBody] RegisterDto registerDto)
     {
         if (!ModelState.IsValid)
             return BadRequest(ModelState);
 
-        var user = new User
-        {
-            Email = registerDto.Email,
-            UserName = registerDto.Email        
-        };
-        
-        var result = await _userManager.CreateAsync(user, registerDto.Password);
+        var result = await _authService.RegisterAsync(registerDto);
 
         if (!result.Succeeded)
             return BadRequest(result.Errors);
 
-        return Ok(new { Message = "User registered successfully" });
+        return Ok(new { message = "User registered successfully" });
+    }
+    
+    [HttpPost("login")]
+    public async Task<IActionResult> Login([FromBody] LoginDto loginDto)
+    {
+        var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        var result = await _authService.LoginAsync(loginDto, ipAddress);
+
+        if (!result.Succeeded)
+        {
+            return Unauthorized(new { message = result.ErrorMessage });
+        }
+
+        SetRefreshTokenCookie(result.RefreshToken!.Token, result.RefreshToken.Expires);
+        
+        return Ok(new { token = result.AccessToken, message = "Logged in" });
+    }
+    
+    [HttpPost("refresh")]
+    public async Task<IActionResult> RefreshToken()
+    {
+        var refreshTokenString = Request.Cookies["refreshToken"];
+        if (string.IsNullOrEmpty(refreshTokenString))
+        {
+            return Unauthorized(new { message = "No refresh tokena." });
+        }
+
+        var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        var result = await _authService.RefreshTokenAsync(refreshTokenString, ipAddress);
+
+        if (!result.Succeeded)
+        {
+            return Unauthorized(new { message = result.ErrorMessage });
+        }
+
+        SetRefreshTokenCookie(result.RefreshToken!.Token, result.RefreshToken.Expires);
+        return Ok(new { accessToken = result.AccessToken }); 
+    }
+
+    
+    private void SetRefreshTokenCookie(string token, DateTime expires)
+    {
+        var cookieOptions = new CookieOptions
+        {
+            HttpOnly = true,
+            Expires = expires,
+            Secure = true,
+            SameSite = SameSiteMode.Strict,
+        };
+        Response.Cookies.Append("refreshToken", token, cookieOptions);
     }
 }
 

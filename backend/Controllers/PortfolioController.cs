@@ -1,6 +1,7 @@
 ﻿using System.Globalization;
 using backend.Database;
 using backend.Dto;
+using backend.Extensions;
 using backend.Models;
 using backend.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -21,13 +22,16 @@ public class PortfolioController : ControllerBase
         _portfolioService = portfolioService;
     }
 
-    [HttpGet("{userId}")]
-    public async Task<IActionResult> GetPortfolio(string userId)
+    [HttpGet("my-portfolio")]
+    public async Task<IActionResult> GetMyPortfolio()
     {
+        var userId = User.GetUserId();
+        if (userId == null) return Unauthorized();
+
         var portfolio = await _portfolioService.GetPortfolioAsync(userId);
         
         if (portfolio == null)
-            return NotFound("Portfolio not found.");
+            return NotFound("Nie znaleziono portfolio dla tego użytkownika.");
         
         return Ok(portfolio);
     }
@@ -40,7 +44,7 @@ public class PortfolioController : ControllerBase
 
         var newPortfolio = await _portfolioService.CreatePortfolioAsync(dto);
 
-        return CreatedAtAction(nameof(GetPortfolio), new { userId = dto.UserId }, newPortfolio);
+        return CreatedAtAction(nameof(GetMyPortfolio), new { userId = dto.UserId }, newPortfolio);
     }
     
     [HttpPost("update/{portfolioId}")]

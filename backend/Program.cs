@@ -31,6 +31,7 @@ builder.Services.AddScoped<PortfolioService>();
 builder.Services.AddScoped<InvestmentService>();
 builder.Services.AddScoped<TransactionService>();
 builder.Services.AddScoped<AccountBalanceService>();
+builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddHttpClient<IDataService, MarketDataService>();
 builder.Services.AddHostedService<MarketDataSyncService>();
 builder.Services.AddSingleton<TokenProvider>();

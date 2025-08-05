@@ -5,7 +5,9 @@ const RequireAuth = () => {
     const { auth } = useAuth();
     const location = useLocation();
     return (
-        auth?.token ? <Outlet /> : <Navigate to="/login" state={{ from: location }} replace />
+        auth?.accessToken
+            ? <Outlet />
+            : <Navigate to="/login" state={{ from: location }} replace />
     )
 }
 
